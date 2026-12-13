@@ -6,9 +6,8 @@ import '../../../core/repositories/auth_repository.dart';
 import 'auth_state.dart';
 
 class AuthCubit extends Cubit<AuthState> {
-  AuthCubit({required AuthRepository authRepository})
-    : _authRepository = authRepository,
-      super(const AuthState());
+  AuthCubit({required this._authRepository})
+    : super(const AuthState());
 
   static const String _genericError = 'Something went wrong. Please try again.';
 

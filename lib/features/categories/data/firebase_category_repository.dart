@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/errors/app_exception.dart';

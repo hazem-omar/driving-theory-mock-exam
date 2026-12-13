@@ -1,6 +1,8 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 
-// Category image loaded from its URL, with loading and error fallbacks
+// Category image decoded from Base64 data stored in Firestore.
 class CategoryThumbnail extends StatelessWidget {
   const CategoryThumbnail({super.key, required this.imageUrl});
 
@@ -10,28 +12,32 @@ class CategoryThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Image.network(
-      imageUrl,
-      fit: BoxFit.cover,
-      loadingBuilder: (context, child, progress) {
-        if (progress == null) return child;
-
-        return ColoredBox(
-          color: colorScheme.surfaceContainerHighest,
-          child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        );
-      },
-      errorBuilder: (context, error, stackTrace) {
-        return ColoredBox(
-          color: colorScheme.surfaceContainerHighest,
-          child: Center(
-            child: Icon(
-              Icons.image_not_supported_outlined,
-              color: colorScheme.onSurfaceVariant,
-            ),
+    Widget placeholder() {
+      return ColoredBox(
+        color: colorScheme.surfaceContainerHighest,
+        child: Center(
+          child: Icon(
+            Icons.image_not_supported_outlined,
+            color: colorScheme.onSurfaceVariant,
           ),
-        );
-      },
-    );
+        ),
+      );
+    }
+
+    try {
+      final base64String = imageUrl.contains(',')
+          ? imageUrl.split(',').last
+          : imageUrl;
+
+      final imageBytes = base64Decode(base64String);
+
+      return Image.memory(
+        imageBytes,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => placeholder(),
+      );
+    } catch (_) {
+      return placeholder();
+    }
   }
 }

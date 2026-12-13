@@ -1,25 +1,23 @@
-import 'dart:math';
+import 'dart:convert';
 
-import 'package:firebase_core/firebase_core.dart' show FirebaseException;
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../services/category_image_service.dart';
 
+// Handles category image selection and Base64 encoding.
 class FirebaseCategoryImageService implements CategoryImageService {
-  FirebaseCategoryImageService({FirebaseStorage? storage, ImagePicker? picker})
-    : _storage = storage ?? FirebaseStorage.instance,
-      _picker = picker ?? ImagePicker();
+  FirebaseCategoryImageService({ImagePicker? picker})
+    : _picker = picker ?? ImagePicker();
 
-  static const String _folder = 'category_images';
-
-  static const double _maxDimension = 1280;
-  static const int _imageQuality = 85;
-
-  final FirebaseStorage _storage;
   final ImagePicker _picker;
-  final Random _random = Random();
+
+  // Keep the original image small to stay safely below Firestore's
+  // 1 MiB document size limit after Base64 encoding.
+  static const int _maxImageBytes = 400 * 1024;
+
+  static const double _maxDimension = 600;
+  static const int _imageQuality = 65;
 
   @override
   Future<CategoryImage?> pickImage(CategoryImageSource source) async {
@@ -43,6 +41,7 @@ class FirebaseCategoryImageService implements CategoryImageService {
       final sourceName = source == CategoryImageSource.camera
           ? 'camera'
           : 'gallery';
+
       throw AppException(
         message:
             'Could not open the $sourceName. Check the app permissions and try again.',
@@ -52,68 +51,41 @@ class FirebaseCategoryImageService implements CategoryImageService {
 
   @override
   Future<String> uploadImage(CategoryImage image) async {
+    if (image.bytes.isEmpty) {
+      throw AppException(message: 'The selected image is empty.');
+    }
+
+    if (image.bytes.length > _maxImageBytes) {
+      throw AppException(
+        message: 'Image is too large. Please choose a smaller image.',
+      );
+    }
+
     try {
-      final reference = _storage.ref(
-        '$_folder/${_uniqueFileName(image.contentType)}',
-      );
+      final base64Image = base64Encode(image.bytes);
 
-      await reference.putData(
-        image.bytes,
-        SettableMetadata(contentType: image.contentType),
+      // Store this complete string in the Firestore category document.
+      return 'data:${image.contentType};base64,$base64Image';
+    } catch (_) {
+      throw AppException(
+        message: 'Could not process the selected image. Please try again.',
       );
-
-      return await reference.getDownloadURL();
-    } on FirebaseException catch (e) {
-      throw AppException(message: _uploadMessage(e.code), code: e.code);
     }
   }
 
   @override
   Future<void> deleteImage(String imageUrl) async {
-    try {
-      await _storage.refFromURL(imageUrl).delete();
-    } on FirebaseException catch (e) {
-      if (e.code == 'object-not-found') return;
-
-      throw AppException(
-        message: 'Could not delete the category image.',
-        code: e.code,
-      );
-    }
+    // No external image file exists.
+    // The Base64 image is deleted when its Firestore document is deleted.
   }
 
   String _contentTypeOf(XFile file) {
     final mimeType = file.mimeType;
-    if (mimeType != null && mimeType.startsWith('image/')) return mimeType;
 
-    final name = file.name.toLowerCase();
-    if (name.endsWith('.png')) return 'image/png';
-    if (name.endsWith('.webp')) return 'image/webp';
-    if (name.endsWith('.gif')) return 'image/gif';
+    if (mimeType == 'image/png') return 'image/png';
+    if (mimeType == 'image/webp') return 'image/webp';
 
+    // image_picker generally returns JPEG after image compression.
     return 'image/jpeg';
-  }
-
-  String _uniqueFileName(String contentType) {
-    final extension = switch (contentType) {
-      'image/png' => 'png',
-      'image/webp' => 'webp',
-      'image/gif' => 'gif',
-      _ => 'jpg',
-    };
-    final timestamp = DateTime.now().microsecondsSinceEpoch;
-
-    return '${timestamp}_${_random.nextInt(1000000000)}.$extension';
-  }
-
-  String _uploadMessage(String code) {
-    return switch (code) {
-      'unauthorized' ||
-      'unauthenticated' => 'You do not have permission to upload images.',
-      'canceled' => 'The image upload was canceled.',
-      'retry-limit-exceeded' || 'network-request-failed' =>
-        'Network error. Check your connection and try again.',
-      _ => 'Could not upload the image. Please try again.',
-    };
   }
 }

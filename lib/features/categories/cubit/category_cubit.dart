@@ -11,11 +11,9 @@ import 'category_state.dart';
 
 class CategoryCubit extends Cubit<CategoryState> {
   CategoryCubit({
-    required CategoryRepository categoryRepository,
-    required CategoryImageService imageService,
-  }) : _categoryRepository = categoryRepository,
-       _imageService = imageService,
-       super(const CategoryState());
+    required this._categoryRepository,
+    required this._imageService,
+  }) : super(const CategoryState());
 
   static const String _genericError = 'Something went wrong. Please try again.';
 
