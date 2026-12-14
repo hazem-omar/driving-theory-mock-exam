@@ -59,3 +59,10 @@ key.properties
 # Firebase admin/service account keys (never commit these)
 serviceAccountKey.json
 firebase-adminsdk*.json
+
+# Examiner credentials
+examiner.env.json
+
+# Private Firebase Admin credentials
+admin-tools/serviceAccountKey.json
+admin-tools/node_modules/

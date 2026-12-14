@@ -1,71 +1,123 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../../exam_browsing/cubit/candidate_categories_cubit.dart';
-import '../../../exam_browsing/cubit/candidate_categories_state.dart';
-import '../../../exam_browsing/presentation/pages/exams_page.dart';
+import '../../../../core/models/category_model.dart';
+import '../../../../core/repositories/category_repository.dart';
+import '../../../../core/state/request_status.dart';
+import '../../../auth/presentation/widgets/logout_button.dart';
+import '../../cubit/category_cubit.dart';
+import '../../cubit/category_state.dart';
+import '../../services/category_image_service.dart';
+import '../widgets/category_message_view.dart';
+import '../widgets/category_thumbnail.dart';
 
-class CategoriesPage extends StatefulWidget {
-  const CategoriesPage({super.key});
+// Candidate screen listing the license categories.
+
+class CategoriesPage extends StatelessWidget {
+  const CategoriesPage({
+    super.key,
+    required this.onCategorySelected,
+    this.showLogout = true,
+  });
+
+  final ValueChanged<CategoryModel> onCategorySelected;
+  final bool showLogout;
 
   @override
-  State<CategoriesPage> createState() => _CategoriesPageState();
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (context) => CategoryCubit(
+        categoryRepository: context.read<CategoryRepository>(),
+        imageService: context.read<CategoryImageService>(),
+      )..loadCategories(),
+      child: _CategoriesView(
+        onCategorySelected: onCategorySelected,
+        showLogout: showLogout,
+      ),
+    );
+  }
 }
 
-class _CategoriesPageState extends State<CategoriesPage> {
-  @override
-  void initState() {
-    super.initState();
-    context.read<CandidateCategoriesCubit>().loadCategories();
-  }
+class _CategoriesView extends StatelessWidget {
+  const _CategoriesView({
+    required this.onCategorySelected,
+    required this.showLogout,
+  });
+
+  final ValueChanged<CategoryModel> onCategorySelected;
+  final bool showLogout;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('License Categories')),
-      body: BlocBuilder<CandidateCategoriesCubit, CandidateCategoriesState>(
+      appBar: AppBar(
+        title: const Text('License Categories'),
+        actions: [if (showLogout) const LogoutButton()],
+      ),
+      body: BlocBuilder<CategoryCubit, CategoryState>(
         builder: (context, state) {
-          if (state.status == CandidateCategoriesStatus.loading) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (state.status == CandidateCategoriesStatus.failure) {
-            return Center(
-              child: Text(state.errorMessage ?? 'Failed to load categories'),
-            );
-          }
-
-          if (state.categories.isEmpty) {
-            return const Center(child: Text('No categories available'));
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: state.categories.length,
-            itemBuilder: (context, index) {
-              final category = state.categories[index];
-
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: ListTile(
-                  leading: const Icon(Icons.directions_car),
-                  title: Text(category.name),
-                  trailing: const Icon(Icons.arrow_forward_ios),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => ExamsPage(
-                          categoryId: category.id,
-                          categoryName: category.name,
-                        ),
-                      ),
-                    );
-                  },
-                ),
+          switch (state.status) {
+            case RequestStatus.initial:
+            case RequestStatus.loading:
+              return const Center(child: CircularProgressIndicator());
+            case RequestStatus.error:
+              return CategoryMessageView(
+                icon: Icons.error_outline,
+                message:
+                    state.errorMessage ??
+                    'Could not load the categories. Please try again.',
+                actionLabel: 'Try again',
+                onAction: () => context.read<CategoryCubit>().loadCategories(),
               );
-            },
-          );
+            case RequestStatus.success:
+              if (state.categories.isEmpty) {
+                return const CategoryMessageView(
+                  icon: Icons.category_outlined,
+                  message: 'No license categories are available yet.',
+                );
+              }
+
+              return GridView.builder(
+                padding: const EdgeInsets.all(16),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 240,
+                  mainAxisSpacing: 16,
+                  crossAxisSpacing: 16,
+                  childAspectRatio: 0.9,
+                ),
+                itemCount: state.categories.length,
+                itemBuilder: (context, index) {
+                  final category = state.categories[index];
+
+                  return Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => onCategorySelected(category),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: CategoryThumbnail(
+                              imageUrl: category.imageUrl,
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              category.name,
+                              style: Theme.of(context).textTheme.titleMedium,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+          }
         },
       ),
     );
