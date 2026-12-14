@@ -17,6 +17,25 @@ class ExamTakingState {
     this.errorMessage,
   });
 
+  // Number of questions that have been answered.
+  int get answeredCount {
+    return questions
+        .where((question) => answers.containsKey(question.id))
+        .length;
+  }
+
+  // Number of questions that have not been answered.
+  int get unansweredCount => questions.length - answeredCount;
+
+  // Check whether the current question has an answer.
+  bool get isCurrentQuestionAnswered {
+    if (currentQuestionIndex < 0 || currentQuestionIndex >= questions.length) {
+      return false;
+    }
+
+    return answers.containsKey(questions[currentQuestionIndex].id);
+  }
+
   ExamTakingState copyWith({
     ExamTakingStatus? status,
     List<QuestionModel>? questions,

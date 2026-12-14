@@ -5,9 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/models/app_user.dart';
 import '../core/repositories/auth_repository.dart';
+
 import '../features/auth/presentation/pages/login_page.dart';
 import '../features/auth/presentation/pages/register_page.dart';
+
 import '../features/categories/presentation/pages/categories_page.dart';
+import '../features/exam_browsing/presentation/pages/exams_page.dart';
 
 // Converts Firebase Auth stream events into router refresh notifications.
 class AuthRefreshListenable extends ChangeNotifier {
@@ -61,23 +64,35 @@ GoRouter createCandidateRouter({
           return LoginPage(onRegisterPressed: () => context.go('/register'));
         },
       ),
+
       GoRoute(
         path: '/register',
         builder: (context, state) {
           return RegisterPage(onLoginPressed: () => context.go('/login'));
         },
       ),
+
       GoRoute(
         path: '/categories',
         builder: (context, state) {
           return CategoriesPage(
             showLogout: true,
             onCategorySelected: (category) {
-              // Member 3 will connect category selection to exam browsing.
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Selected category: ${category.name}')),
+              context.push(
+                '/categories/${category.id}/exams',
+                extra: category.name,
               );
             },
+          );
+        },
+      ),
+
+      GoRoute(
+        path: '/categories/:categoryId/exams',
+        builder: (context, state) {
+          return ExamsPage(
+            categoryId: state.pathParameters['categoryId'],
+            categoryName: state.extra as String?,
           );
         },
       ),

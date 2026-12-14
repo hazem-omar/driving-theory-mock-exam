@@ -6,14 +6,30 @@ import 'exam_taking_state.dart';
 class ExamTakingCubit extends Cubit<ExamTakingState> {
   final ExamRepository _examRepository;
 
+  // Identifies the latest questions-loading request.
+  int _loadRequestId = 0;
+
   ExamTakingCubit(this._examRepository) : super(const ExamTakingState());
 
-  // Load exam questions
+  // Load questions belonging to an exam.
   Future<void> loadQuestions(String examId) async {
-    emit(state.copyWith(status: ExamTakingStatus.loading, clearError: true));
+    final requestId = ++_loadRequestId;
+
+    emit(
+      state.copyWith(
+        status: ExamTakingStatus.loading,
+        questions: [],
+        answers: {},
+        currentQuestionIndex: 0,
+        clearError: true,
+      ),
+    );
 
     try {
       final questions = await _examRepository.getQuestions(examId);
+
+      // Ignore outdated requests or results after closing the Cubit.
+      if (isClosed || requestId != _loadRequestId) return;
 
       emit(
         state.copyWith(
@@ -25,21 +41,29 @@ class ExamTakingCubit extends Cubit<ExamTakingState> {
         ),
       );
     } catch (error) {
+      if (isClosed || requestId != _loadRequestId) return;
+
       emit(
         state.copyWith(
           status: ExamTakingStatus.failure,
+          questions: [],
+          answers: {},
+          currentQuestionIndex: 0,
           errorMessage: error.toString(),
         ),
       );
     }
   }
 
-  // Select True or False
+  // Select True or False for the current question.
   void selectAnswer(bool answer) {
-    if (state.questions.isEmpty) return;
+    if (state.status != ExamTakingStatus.success ||
+        state.currentQuestionIndex < 0 ||
+        state.currentQuestionIndex >= state.questions.length) {
+      return;
+    }
 
     final currentQuestion = state.questions[state.currentQuestionIndex];
-
     final updatedAnswers = Map<String, bool>.from(state.answers);
 
     updatedAnswers[currentQuestion.id] = answer;
@@ -47,7 +71,7 @@ class ExamTakingCubit extends Cubit<ExamTakingState> {
     emit(state.copyWith(answers: updatedAnswers));
   }
 
-  // Move to next question
+  // Move to the next question.
   void nextQuestion() {
     if (state.currentQuestionIndex < state.questions.length - 1) {
       emit(
@@ -56,7 +80,7 @@ class ExamTakingCubit extends Cubit<ExamTakingState> {
     }
   }
 
-  // Move to previous question
+  // Move to the previous question.
   void previousQuestion() {
     if (state.currentQuestionIndex > 0) {
       emit(
@@ -65,10 +89,17 @@ class ExamTakingCubit extends Cubit<ExamTakingState> {
     }
   }
 
-  // Jump to a specific question
+  // Navigate directly to a specific question.
   void goToQuestion(int index) {
     if (index >= 0 && index < state.questions.length) {
       emit(state.copyWith(currentQuestionIndex: index));
     }
+  }
+
+  @override
+  Future<void> close() {
+    // Invalidate any pending loading request.
+    _loadRequestId++;
+    return super.close();
   }
 }
