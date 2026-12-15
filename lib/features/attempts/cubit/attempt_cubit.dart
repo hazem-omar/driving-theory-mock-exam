@@ -9,6 +9,7 @@ import '../../../core/repositories/attempt_repository.dart';
 import '../services/exam_timer_service.dart';
 import 'attempt_state.dart';
 import 'package:flutter/foundation.dart';
+
 class AttemptCubit extends Cubit<AttemptState> {
   final AttemptRepository _repository;
   final ExamTimerService _timerService;
@@ -109,10 +110,7 @@ Future<void> startAttempt({
       await _startTimer(remainingSeconds);
 
       debugPrint('ATTEMPT STEP 8: Attempt started successfully');
-    } catch (error, stackTrace) {
-      debugPrint('ATTEMPT FINAL ERROR: $error');
-      debugPrint('ATTEMPT FINAL STACK: $stackTrace');
-
+    } catch (error) {
       if (isClosed) return;
 
       emit(

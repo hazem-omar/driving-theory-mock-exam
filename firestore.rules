@@ -1,0 +1,189 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isExaminer() {
+      return signedIn() && request.auth.token.role == 'examiner';
+    }
+
+    function attemptPath(examId, candidateId) {
+      return /databases/$(database)/documents/examAttempts/$(examId + '_' + candidateId);
+    }
+
+    function isFinished(status) {
+      return status in ['submitted', 'timedOut', 'quit'];
+    }
+
+    function finishDecrementsCounter(examId) {
+      let examPath = /databases/$(database)/documents/exams/$(examId);
+      let previousCount = get(examPath).data.get('activeAttemptsCount', 0);
+      return previousCount > 0 &&
+        getAfter(examPath).data.get('activeAttemptsCount', 0) == previousCount - 1;
+    }
+
+    function validCounterChange(examId) {
+      let candidateAttempt = attemptPath(examId, request.auth.uid);
+      let previousCount = resource.data.get('activeAttemptsCount', 0);
+      let nextCount = request.resource.data.get('activeAttemptsCount', 0);
+      return (
+          nextCount == previousCount + 1 &&
+          previousCount < 2 &&
+          !exists(candidateAttempt) &&
+          existsAfter(candidateAttempt) &&
+          getAfter(candidateAttempt).data.examId == examId &&
+          getAfter(candidateAttempt).data.candidateId == request.auth.uid &&
+          getAfter(candidateAttempt).data.status == 'inProgress'
+        ) || (
+          nextCount == previousCount - 1 &&
+          previousCount > 0 &&
+          exists(candidateAttempt) &&
+          get(candidateAttempt).data.status == 'inProgress' &&
+          isFinished(getAfter(candidateAttempt).data.status)
+        );
+    }
+
+    match /categories/{categoryId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isExaminer();
+    }
+
+    match /exams/{examId} {
+      allow read: if signedIn();
+      allow create, delete: if isExaminer();
+      allow update: if isExaminer() || (
+        signedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['activeAttemptsCount']) &&
+        validCounterChange(examId)
+      );
+
+      match /questions/{questionId} {
+        allow read: if signedIn();
+        allow create, update, delete: if isExaminer();
+      }
+
+      match /answerKeys/{questionId} {
+        allow read: if isExaminer() || (
+          signedIn() &&
+          exists(attemptPath(examId, request.auth.uid)) &&
+          get(attemptPath(examId, request.auth.uid)).data.examId == examId &&
+          get(attemptPath(examId, request.auth.uid)).data.candidateId == request.auth.uid &&
+          isFinished(get(attemptPath(examId, request.auth.uid)).data.status)
+        );
+        allow write: if isExaminer();
+      }
+    }
+
+    match /examResults/{resultId} {
+      function resultAttemptPath(data) {
+        return /databases/$(database)/documents/examAttempts/$(data.attemptId);
+      }
+
+      allow read: if isExaminer() || (
+        signedIn() &&
+        resource.data.candidateId == request.auth.uid &&
+        resultId == resource.data.attemptId &&
+        resultId == resource.data.examId + '_' + request.auth.uid &&
+        get(/databases/$(database)/documents/exams/$(resource.data.examId))
+          .data.get('showFinalScore', false) == true
+      );
+
+      // University demo compromise: candidate-side result creation can be
+      // manipulated. Use trusted server-side grading for production.
+      allow create: if signedIn() &&
+        request.resource.data.keys().hasAll([
+          'attemptId', 'examId', 'candidateId', 'score',
+          'elapsedSeconds', 'completedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'attemptId', 'examId', 'candidateId', 'score',
+          'elapsedSeconds', 'completedAt'
+        ]) &&
+        resultId == request.resource.data.attemptId &&
+        request.resource.data.attemptId is string &&
+        request.resource.data.examId is string &&
+        request.resource.data.candidateId == request.auth.uid &&
+        request.resource.data.attemptId ==
+          request.resource.data.examId + '_' + request.auth.uid &&
+        request.resource.data.score is int &&
+        request.resource.data.score >= 0 &&
+        request.resource.data.elapsedSeconds is int &&
+        request.resource.data.elapsedSeconds >= 0 &&
+        request.resource.data.completedAt is timestamp &&
+        exists(resultAttemptPath(request.resource.data)) &&
+        get(resultAttemptPath(request.resource.data)).data.examId ==
+          request.resource.data.examId &&
+        get(resultAttemptPath(request.resource.data)).data.candidateId ==
+          request.auth.uid &&
+        isFinished(get(resultAttemptPath(request.resource.data)).data.status) &&
+        get(resultAttemptPath(request.resource.data)).data.elapsedSeconds ==
+          request.resource.data.elapsedSeconds;
+
+      allow update, delete: if false;
+    }
+
+    match /examAttempts/{attemptId} {
+      function isOwnAttempt(data) {
+        return signedIn() &&
+          data.candidateId == request.auth.uid &&
+          attemptId == data.examId + '_' + request.auth.uid;
+      }
+
+      allow read: if isExaminer() || (
+        isOwnAttempt(resource.data) &&
+        (
+          get(/databases/$(database)/documents/exams/$(resource.data.examId))
+            .data.get('showFinalScore', false) == true ||
+          resource.data.get('score', null) == null
+        )
+      );
+
+      allow create: if signedIn() &&
+        attemptId == request.resource.data.examId + '_' + request.auth.uid &&
+        request.resource.data.candidateId == request.auth.uid &&
+        request.resource.data.keys().hasOnly([
+          'examId', 'candidateId', 'answers', 'startedAt', 'endedAt',
+          'currentQuestionId', 'score', 'elapsedSeconds', 'status'
+        ]) &&
+        request.resource.data.status == 'inProgress' &&
+        request.resource.data.answers is map &&
+        request.resource.data.startedAt is string &&
+        request.resource.data.endedAt == null &&
+        request.resource.data.currentQuestionId == null &&
+        request.resource.data.get('score', null) == null &&
+        request.resource.data.elapsedSeconds == null &&
+        getAfter(/databases/$(database)/documents/exams/$(request.resource.data.examId))
+          .data.get('activeAttemptsCount', 0) ==
+          get(/databases/$(database)/documents/exams/$(request.resource.data.examId))
+            .data.get('activeAttemptsCount', 0) + 1 &&
+        get(/databases/$(database)/documents/exams/$(request.resource.data.examId))
+          .data.get('activeAttemptsCount', 0) < 2;
+
+      allow update: if isOwnAttempt(resource.data) && (
+        (
+          resource.data.status == 'inProgress' &&
+          request.resource.data.status == 'inProgress' &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['answers', 'currentQuestionId']) &&
+          request.resource.data.answers is map &&
+          (request.resource.data.currentQuestionId == null ||
+            request.resource.data.currentQuestionId is string)
+        ) || (
+          resource.data.status == 'inProgress' &&
+          isFinished(request.resource.data.status) &&
+          finishDecrementsCounter(resource.data.examId) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'endedAt', 'elapsedSeconds']) &&
+          request.resource.data.endedAt is string &&
+          request.resource.data.elapsedSeconds is int &&
+          request.resource.data.elapsedSeconds >= 0
+        )
+      );
+
+      allow delete: if isExaminer();
+    }
+  }
+}

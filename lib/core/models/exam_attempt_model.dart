@@ -53,7 +53,7 @@ class ExamAttemptModel {
       'startedAt': startedAt.toIso8601String(),
       'endedAt': endedAt?.toIso8601String(),
       'currentQuestionId': currentQuestionId,
-      'score': score,
+      if (score != null) 'score': score,
       'elapsedSeconds': elapsedSeconds,
       'status': status,
     };

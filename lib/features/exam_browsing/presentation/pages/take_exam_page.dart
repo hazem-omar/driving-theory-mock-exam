@@ -12,13 +12,14 @@ import '../../../attempts/cubit/attempt_state.dart';
 class TakeExamPage extends StatefulWidget {
   final String examId;
   final int duration;
-  const TakeExamPage({super.key, required this.examId, required this.duration});
+  final bool showFinalScore;
+  const TakeExamPage({super.key, required this.examId, required this.duration, required this.showFinalScore});
   @override
   State<TakeExamPage> createState() => _TakeExamPageState();
 }
 
 class _TakeExamPageState extends State<TakeExamPage> {
-  bool _allowPop = false;
+  final bool _allowPop = false;
   bool _initialized = false;
 
 @override
@@ -73,6 +74,11 @@ Future<void> _initializeExam() async {
 
     if (!mounted) return;
 
+    final attempt = attemptCubit.state.attempt;
+    if (attemptCubit.state.status == AttemptStatus.inProgress && attempt != null) {
+      takingCubit.restoreAttemptProgress(answers: attempt.answers, currentQuestionId: attempt.currentQuestionId);
+    }
+
     debugPrint('Attempt status: ${attemptCubit.state.status}');
     debugPrint('Attempt error: ${attemptCubit.state.errorMessage}');
   }
@@ -90,8 +96,7 @@ Future<void> _initializeExam() async {
     await attemptCubit.quitAttempt();
     if (!mounted) return;
     if (attemptCubit.state.status == AttemptStatus.completed) {
-      setState(() => _allowPop = true);
-      Navigator.of(context).pop();
+      setState(() {});
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -129,8 +134,7 @@ Future<void> _initializeExam() async {
     if (!mounted) return;
 
     if (attemptCubit.state.status == AttemptStatus.completed) {
-      setState(() => _allowPop = true);
-      Navigator.of(context).pop();
+      setState(() {});
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -227,7 +231,7 @@ Future<void> _initializeExam() async {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text('Attempt completed.'),
-                    if (attemptState.attempt?.score != null)
+                    if (widget.showFinalScore && attemptState.attempt?.score != null)
                       Text('Score: ${attemptState.attempt!.score}'),
                     ElevatedButton(
                       onPressed: () => Navigator.of(context).pop(),
