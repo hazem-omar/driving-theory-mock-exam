@@ -5,6 +5,7 @@ class AppConstants {
   static const String categoriesCollection = 'categories';
   static const String examsCollection = 'exams';
   static const String examAttemptsCollection = 'examAttempts';
+  static const String examResultsCollection = 'examResults';
 
   // Firestore Subcollections
   static const String questionsSubcollection = 'questions';

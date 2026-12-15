@@ -23,6 +23,28 @@ class ExamAttemptModel {
     required this.status,
   });
 
+  ExamAttemptModel copyWith({
+    Map<String, bool>? answers,
+    String? currentQuestionId,
+    String? status,
+    int? score,
+    int? elapsedSeconds,
+    DateTime? endedAt,
+  }) {
+    return ExamAttemptModel(
+      id: id,
+      examId: examId,
+      candidateId: candidateId,
+      answers: answers ?? this.answers,
+      startedAt: startedAt,
+      endedAt: endedAt ?? this.endedAt,
+      currentQuestionId: currentQuestionId ?? this.currentQuestionId,
+      score: score ?? this.score,
+      elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
+      status: status ?? this.status,
+    );
+  }
+
   Map<String, dynamic> toMap() {
     return {
       'examId': examId,
@@ -31,7 +53,7 @@ class ExamAttemptModel {
       'startedAt': startedAt.toIso8601String(),
       'endedAt': endedAt?.toIso8601String(),
       'currentQuestionId': currentQuestionId,
-      'score': score,
+      if (score != null) 'score': score,
       'elapsedSeconds': elapsedSeconds,
       'status': status,
     };
