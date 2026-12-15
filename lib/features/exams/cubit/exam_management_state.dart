@@ -25,18 +25,26 @@ class ExamManagementState {
 
   int get minutes => int.tryParse(duration.trim(), radix: 10) ?? 0;
   bool get saving => status == RequestStatus.loading;
-  bool get valid => title.trim().isNotEmpty && date != null && minutes > 0 &&
+  bool get valid =>
+      title.trim().isNotEmpty &&
+      date != null &&
+      minutes > 0 &&
       questions.isNotEmpty &&
       questions.every((q) => q.text.trim().isNotEmpty && q.answer != null);
 
-  ExamManagementState copyWith({String? title, String? duration, DateTime? date,
-      bool? showScore, List<DraftQuestion>? questions, RequestStatus? status}) =>
-    ExamManagementState(
-      title: title ?? this.title,
-      duration: duration ?? this.duration,
-      date: date ?? this.date,
-      showScore: showScore ?? this.showScore,
-      questions: questions ?? this.questions,
-      status: status ?? this.status,
-    );
+  ExamManagementState copyWith({
+    String? title,
+    String? duration,
+    DateTime? date,
+    bool? showScore,
+    List<DraftQuestion>? questions,
+    RequestStatus? status,
+  }) => ExamManagementState(
+    title: title ?? this.title,
+    duration: duration ?? this.duration,
+    date: date ?? this.date,
+    showScore: showScore ?? this.showScore,
+    questions: questions ?? this.questions,
+    status: status ?? this.status,
+  );
 }

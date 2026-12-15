@@ -11,6 +11,11 @@ import '../features/categories/data/firebase_category_repository.dart';
 import '../features/categories/services/category_image_service.dart';
 import 'examiner_router.dart';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../core/repositories/exam_repository.dart';
+import '../features/exams/data/firebase_exam_repository.dart';
+
 // Main application widget for examiners.
 class ExaminerApp extends StatefulWidget {
   const ExaminerApp({super.key});
@@ -34,7 +39,9 @@ class _ExaminerAppState extends State<ExaminerApp> {
 
   // Authenticate the Examiner silently before displaying the application.
   late final Future<void> _authInitialization = _initializeExaminer();
-
+  late final FirebaseExamRepository _examRepository = FirebaseExamRepository(
+    FirebaseFirestore.instance,
+  );
   Future<void> _initializeExaminer() async {
     // Make sure the Examiner credentials were provided.
     if (!ExaminerConfig.isConfigured) {
@@ -104,6 +111,7 @@ class _ExaminerAppState extends State<ExaminerApp> {
             RepositoryProvider<CategoryRepository>.value(
               value: _categoryRepository,
             ),
+            RepositoryProvider<ExamRepository>.value(value: _examRepository),
             RepositoryProvider<CategoryImageService>.value(
               value: _imageService,
             ),

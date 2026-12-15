@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 import '../core/models/exam_model.dart';
 import '../core/models/question_model.dart';
 import '../core/repositories/exam_repository.dart';
@@ -61,21 +59,12 @@ class MockExamRepository implements ExamRepository {
 
   @override
   Future<List<QuestionModel>> getQuestions(String examId) async {
-    return [
-      const QuestionModel(
-        id: 'q1',
-        text: 'You must stop at a red traffic light.',
-        correctAnswer: true,
-      ),
-      const QuestionModel(
-        id: 'q2',
-        text: 'You can use your phone while driving.',
-        correctAnswer: false,
-      ),
-      const QuestionModel(
+    return const [
+      QuestionModel(id: 'q1', text: 'You must stop at a red traffic light.'),
+      QuestionModel(id: 'q2', text: 'You can use your phone while driving.'),
+      QuestionModel(
         id: 'q3',
         text: 'A seat belt is important for driver safety.',
-        correctAnswer: true,
       ),
     ];
   }

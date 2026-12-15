@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/models/category_model.dart';
 import '../../../../core/repositories/category_repository.dart';
 import '../../../../core/state/request_status.dart';
+import '../../../exams/data/firebase_exam_repository.dart';
+import '../../../exams/presentation/pages/create_exam_page.dart';
 import '../../cubit/category_cubit.dart';
 import '../../cubit/category_state.dart';
 import '../../services/category_image_service.dart';
@@ -11,7 +13,7 @@ import '../widgets/add_category_dialog.dart';
 import '../widgets/category_message_view.dart';
 import '../widgets/category_thumbnail.dart';
 
-// Examiner screen to add and delete license categories.
+// Examiner screen to add categories, delete categories, and create exams.
 
 class ManageCategoriesPage extends StatelessWidget {
   const ManageCategoriesPage({super.key});
@@ -61,7 +63,24 @@ class _ManageCategoriesView extends StatelessWidget {
       ),
     );
 
-    if (confirmed == true) cubit.deleteCategory(category);
+    if (confirmed == true) {
+      cubit.deleteCategory(category);
+    }
+  }
+
+  Future<void> _createExam(BuildContext context, CategoryModel category) async {
+    final repository = context.read<FirebaseExamRepository>();
+
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) =>
+            CreateExamPage(category: category, onSave: repository.publish),
+      ),
+    );
+
+    if (saved == true && context.mounted) {
+      _showMessage(context, 'Exam saved successfully');
+    }
   }
 
   void _showMessage(BuildContext context, String message) {
@@ -78,7 +97,9 @@ class _ManageCategoriesView extends StatelessWidget {
           listenWhen: (previous, current) =>
               previous.createStatus != current.createStatus &&
               current.createStatus == RequestStatus.success,
-          listener: (context, state) => _showMessage(context, 'Category added'),
+          listener: (context, state) {
+            _showMessage(context, 'Category added');
+          },
         ),
         BlocListener<CategoryCubit, CategoryState>(
           listenWhen: (previous, current) =>
@@ -121,6 +142,7 @@ class _ManageCategoriesView extends StatelessWidget {
       case RequestStatus.initial:
       case RequestStatus.loading:
         return const Center(child: CircularProgressIndicator());
+
       case RequestStatus.error:
         return CategoryMessageView(
           icon: Icons.error_outline,
@@ -130,6 +152,7 @@ class _ManageCategoriesView extends StatelessWidget {
           actionLabel: 'Try again',
           onAction: () => context.read<CategoryCubit>().loadCategories(),
         );
+
       case RequestStatus.success:
         if (state.categories.isEmpty) {
           return const CategoryMessageView(
@@ -161,12 +184,24 @@ class _ManageCategoriesView extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                trailing: IconButton(
-                  tooltip: 'Delete category',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: state.isDeleting
-                      ? null
-                      : () => _confirmDelete(context, category),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Create exam',
+                      icon: const Icon(Icons.add_box_outlined),
+                      onPressed: state.isDeleting
+                          ? null
+                          : () => _createExam(context, category),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete category',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: state.isDeleting
+                          ? null
+                          : () => _confirmDelete(context, category),
+                    ),
+                  ],
                 ),
               ),
             );
