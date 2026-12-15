@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../cubit/monitoring_cubit.dart';
 import '../../cubit/monitoring_state.dart';
@@ -100,7 +100,7 @@ class _CandidateTile extends StatelessWidget {
         ),
         title: Text(name),
         subtitle: Text(
-          'On question ${attempt.currentQuestionIndex + 1}$total, '
+          'Current question: ${attempt.currentQuestionId ?? '—'}$total, '
           '${attempt.answers.length} answered',
         ),
         trailing: const Icon(Icons.chevron_right),

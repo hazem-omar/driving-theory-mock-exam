@@ -46,6 +46,14 @@ Rules:
 4. Run the examiner app with `flutter run -t lib/main_examiner.dart`.
 5. Run the candidate app with `flutter run -t lib/main_candidate.dart`.
 
+## Examiner push notifications
+
+Exam completion pushes use FCM and the separately managed Cloudflare Worker in
+[`notification-worker/README.md`](notification-worker/README.md). The Flutter
+app stores Examiner-only device tokens and adds `notificationStatus: pending`
+when a new attempt finishes. The Worker is not deployed automatically. Review
+its setup, IAM, and 10 ms Workers Free CPU limit before deployment.
+
 ## Git workflow
 
 - `main` is always runnable. Do not push to it directly.

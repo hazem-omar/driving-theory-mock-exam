@@ -16,17 +16,21 @@ class NotificationCubit extends Cubit<NotificationState> {
 
   Future<void> _onCompleted(Attempt attempt) async {
     var ready = attempt;
-    // If the score isn't saved yet, wait briefly for it.
-    if (attempt.score == null) {
-      try {
-        final updated = await _repository
-            .attempt(attempt.id)
-            .firstWhere((a) => a != null && a.score != null)
-            .timeout(const Duration(seconds: 5));
-        if (updated != null) ready = updated;
-      } catch (_) {
-        // Timed out: show the notification anyway.
-      }
+    try {
+      ready = await _repository.enrich(attempt);
+    } catch (_) {
+      // The completion itself should still be reported if exam metadata fails.
+    }
+    try {
+      final score = await _repository.waitForResultScore(
+        attempt.id,
+        timeout: const Duration(seconds: 8),
+      );
+      ready = ready.copyWith(score: score);
+    } on TimeoutException {
+      // Show completion even if result creation is delayed or fails.
+    } catch (_) {
+      // Result access should not prevent the completion notification.
     }
     if (!isClosed) emit(NotificationReceived(ready));
   }

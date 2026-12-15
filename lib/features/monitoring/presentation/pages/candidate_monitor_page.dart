@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../cubit/monitoring_cubit.dart';
@@ -113,18 +113,30 @@ class _CandidateDetail extends StatelessWidget {
     final total = questions.isNotEmpty
         ? questions.length
         : attempt.totalQuestions;
+    final currentQuestionIndex = questions.indexWhere(
+      (question) => question.id == attempt.currentQuestionId,
+    );
+    final currentQuestionNumber = currentQuestionIndex >= 0
+        ? '${currentQuestionIndex + 1}'
+        : attempt.currentQuestionId ?? '—';
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        _SummaryCard(attempt: attempt, total: total),
+        _SummaryCard(
+          attempt: attempt,
+          total: total,
+          currentQuestionNumber: currentQuestionNumber,
+        ),
         const SizedBox(height: 12),
         for (var i = 0; i < total; i++)
           _AnswerRow(
             index: i,
             question: i < questions.length ? questions[i] : null,
-            answer: attempt.answers['$i'],
-            isCurrent: attempt.isActive && i == attempt.currentQuestionIndex,
+            answer: i < questions.length
+                ? attempt.answers[questions[i].id]
+                : null,
+            isCurrent: attempt.isActive && i == currentQuestionIndex,
           ),
       ],
     );
@@ -134,7 +146,12 @@ class _CandidateDetail extends StatelessWidget {
 class _SummaryCard extends StatelessWidget {
   final Attempt attempt;
   final int total;
-  const _SummaryCard({required this.attempt, required this.total});
+  final String currentQuestionNumber;
+  const _SummaryCard({
+    required this.attempt,
+    required this.total,
+    required this.currentQuestionNumber,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -151,13 +168,14 @@ class _SummaryCard extends StatelessWidget {
             const SizedBox(height: 8),
             if (attempt.isActive)
               Text(
-                'Now on question ${attempt.currentQuestionIndex + 1} of $total',
+                attempt.currentQuestionId == null
+                    ? 'Current question not selected'
+                    : 'Now on question $currentQuestionNumber of $total',
               ),
             Text('Answered ${attempt.answers.length} of $total'),
             if (attempt.isDone) ...[
-              Text(
-                'Final score: ${attempt.score ?? 0} / ${attempt.totalQuestions}',
-              ),
+              if (attempt.score != null)
+                Text('Final score: ${attempt.score} / $total'),
               Text('Time taken: ${formatDuration(attempt.secondsTaken)}'),
             ],
           ],
@@ -165,6 +183,7 @@ class _SummaryCard extends StatelessWidget {
       ),
     );
   }
+
 }
 
 class _AnswerRow extends StatelessWidget {
@@ -183,18 +202,9 @@ class _AnswerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final given = answer; // local copy so Dart can check it for null
-    final correct = question?.correctAnswer;
     final answerText = given == null
         ? 'Not answered'
         : (given ? 'True' : 'False');
-
-    Color? color;
-    IconData? icon;
-    if (given != null && correct != null) {
-      final isRight = given == correct;
-      color = isRight ? Colors.green : Colors.red;
-      icon = isRight ? Icons.check_circle : Icons.cancel;
-    }
 
     return Card(
       // Highlight the question the candidate is looking at right now.
@@ -210,12 +220,8 @@ class _AnswerRow extends StatelessWidget {
           children: [
             Text(
               answerText,
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            if (icon != null) ...[
-              const SizedBox(width: 6),
-              Icon(icon, color: color),
-            ],
           ],
         ),
       ),

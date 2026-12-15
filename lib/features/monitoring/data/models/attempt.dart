@@ -1,72 +1,100 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../fields.dart';
 
-/// One candidate's attempt at one exam (a document in "attempts").
+/// Monitoring view of a Member 4 examAttempts document, optionally enriched
+/// with exam metadata and the separate examResults record.
 class Attempt {
   final String id;
   final String examId;
   final String examTitle;
-  final String candidateName;
+  final String candidateId;
   final String status;
-  final int currentQuestionIndex;
+  final String? currentQuestionId;
   final Map<String, bool> answers;
   final int totalQuestions;
   final int? score;
   final DateTime? startedAt;
-  final DateTime? finishedAt;
-  final int? timeTakenSeconds;
+  final DateTime? endedAt;
+  final int? elapsedSeconds;
 
   const Attempt({
     required this.id,
     required this.examId,
     required this.examTitle,
-    required this.candidateName,
+    required this.candidateId,
     required this.status,
-    required this.currentQuestionIndex,
+    required this.currentQuestionId,
     required this.answers,
     required this.totalQuestions,
     this.score,
     this.startedAt,
-    this.finishedAt,
-    this.timeTakenSeconds,
+    this.endedAt,
+    this.elapsedSeconds,
   });
 
-  bool get isActive => status == Fields.active;
+  String get candidateName => candidateId;
+  bool get isActive => status == Fields.inProgress;
   bool get isDone => Fields.doneStatuses.contains(status);
 
-  /// Uses the saved time if Member 4 stored it, otherwise works it out.
   int get secondsTaken {
-    if (timeTakenSeconds != null) return timeTakenSeconds!;
-    if (startedAt != null && finishedAt != null) {
-      return finishedAt!.difference(startedAt!).inSeconds;
+    if (elapsedSeconds != null) return elapsedSeconds!;
+    if (startedAt != null && endedAt != null) {
+      return endedAt!.difference(startedAt!).inSeconds;
     }
     return 0;
   }
 
-  /// Converts a Firestore document into an Attempt object.
-  factory Attempt.fromDoc(DocumentSnapshot doc) {
-    final data = (doc.data() as Map<String, dynamic>?) ?? {};
-    final rawAnswers = (data[Fields.answers] as Map?) ?? {};
+  Attempt copyWith({
+    String? examTitle,
+    int? totalQuestions,
+    int? score,
+  }) {
     return Attempt(
-      id: doc.id,
-      examId: data[Fields.examId] ?? '',
-      examTitle: data[Fields.examTitle] ?? 'Exam',
-      candidateName: data[Fields.candidateName] ?? 'Candidate',
-      status: data[Fields.status] ?? Fields.active,
-      currentQuestionIndex:
-          (data[Fields.currentQuestionIndex] as num?)?.toInt() ?? 0,
-      answers: rawAnswers.map((k, v) => MapEntry(k.toString(), v == true)),
-      totalQuestions: (data[Fields.totalQuestions] as num?)?.toInt() ?? 0,
-      score: (data[Fields.score] as num?)?.toInt(),
-      startedAt: _toDate(data[Fields.startedAt]),
-      finishedAt: _toDate(data[Fields.finishedAt]),
-      timeTakenSeconds: (data[Fields.timeTakenSeconds] as num?)?.toInt(),
+      id: id,
+      examId: examId,
+      examTitle: examTitle ?? this.examTitle,
+      candidateId: candidateId,
+      status: status,
+      currentQuestionId: currentQuestionId,
+      answers: answers,
+      totalQuestions: totalQuestions ?? this.totalQuestions,
+      score: score ?? this.score,
+      startedAt: startedAt,
+      endedAt: endedAt,
+      elapsedSeconds: elapsedSeconds,
     );
   }
 
-  /// Accepts either a Firestore Timestamp or milliseconds.
+  factory Attempt.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data() ?? const <String, dynamic>{};
+    final rawAnswers = data[Fields.answers];
+    final answers = rawAnswers is Map
+        ? rawAnswers.map<String, bool>(
+            (key, value) => MapEntry(key.toString(), value == true),
+          )
+        : <String, bool>{};
+    final candidateId = data[Fields.candidateId] as String? ?? 'Unknown candidate';
+
+    return Attempt(
+      id: doc.id,
+      examId: data[Fields.examId] as String? ?? '',
+      examTitle: 'Exam',
+      candidateId: candidateId,
+      status: data[Fields.status] as String? ?? Fields.inProgress,
+      currentQuestionId: data[Fields.currentQuestionId] as String?,
+      answers: answers,
+      totalQuestions: 0,
+      startedAt: _toDate(data[Fields.startedAt]),
+      endedAt: _toDate(data[Fields.endedAt]),
+      elapsedSeconds: (data[Fields.elapsedSeconds] as num?)?.toInt(),
+    );
+  }
+
   static DateTime? _toDate(dynamic value) {
     if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value);
     if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
     return null;
   }

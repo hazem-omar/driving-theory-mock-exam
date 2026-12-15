@@ -76,7 +76,6 @@ class ExamDetailsPage extends StatelessWidget {
                         child: TakeExamPage(
                           examId: exam.id,
                           duration: exam.duration,
-                          showFinalScore: exam.showFinalScore,
                         ),
                       ),
                     ),

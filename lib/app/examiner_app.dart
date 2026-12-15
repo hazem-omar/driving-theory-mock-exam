@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -15,6 +17,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/repositories/exam_repository.dart';
 import '../features/exams/data/firebase_exam_repository.dart';
+import '../features/monitoring/services/examiner_push_notifications.dart';
 
 // Main application widget for examiners.
 class ExaminerApp extends StatefulWidget {
@@ -61,7 +64,16 @@ class _ExaminerAppState extends State<ExaminerApp> {
     }
 
     // Force refresh the ID token to load the latest custom claims.
-    await FirebaseAuth.instance.currentUser?.getIdToken(true);
+    final user = FirebaseAuth.instance.currentUser;
+    await user?.getIdToken(true);
+    final claims = await user?.getIdTokenResult();
+    if (claims?.claims?['role'] == 'examiner') {
+      unawaited(
+        ExaminerPushNotifications.instance.initialize(
+          openMonitoring: () => _router.go('/monitoring'),
+        ).catchError((Object _) {}),
+      );
+    }
   }
 
   @override

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// One reusable widget for loading, empty and error messages.
 class StateMessage extends StatelessWidget {

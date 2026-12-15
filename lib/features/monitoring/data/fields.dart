@@ -1,35 +1,29 @@
-/// Every Firestore name my part reads, in one place.
-/// If a teammate uses a different name, change it HERE only.
+/// Firestore names and statuses used by the Member 4 schema.
 class Fields {
-  // Collections
   static const exams = 'exams';
-  static const attempts = 'attempts';
-  static const questionsSub = 'questions'; // only if questions are a subcollection
+  static const attempts = 'examAttempts';
+  static const results = 'examResults';
+  static const questionsSub = 'questions';
+  static const answerKeysSub = 'answerKeys';
 
-  // Attempt fields (written by Members 3 & 4)
   static const examId = 'examId';
-  static const examTitle = 'examTitle';
   static const candidateId = 'candidateId';
-  static const candidateName = 'candidateName';
   static const status = 'status';
-  static const currentQuestionIndex = 'currentQuestionIndex';
-  static const answers = 'answers'; // map: {"0": true, "3": false}
+  static const answers = 'answers';
+  static const currentQuestionId = 'currentQuestionId';
   static const score = 'score';
-  static const totalQuestions = 'totalQuestions';
   static const startedAt = 'startedAt';
-  static const finishedAt = 'finishedAt';
-  static const timeTakenSeconds = 'timeTakenSeconds';
+  static const endedAt = 'endedAt';
+  static const elapsedSeconds = 'elapsedSeconds';
+  static const completedAt = 'completedAt';
 
-  // Attempt status values
-  static const active = 'active';
-  static const finished = 'finished';
+  static const inProgress = 'inProgress';
+  static const submitted = 'submitted';
+  static const timedOut = 'timedOut';
   static const quit = 'quit';
-  static const timeout = 'timeout';
-  static const doneStatuses = [finished, quit, timeout];
+  static const doneStatuses = [submitted, timedOut, quit];
 
-  // Exam fields (written by Member 2)
+  static const title = 'title';
   static const showFinalScore = 'showFinalScore';
-  static const questions = 'questions';
   static const questionText = 'text';
-  static const correctAnswer = 'correctAnswer';
 }

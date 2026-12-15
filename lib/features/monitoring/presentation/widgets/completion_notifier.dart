@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../cubit/notification_cubit.dart';
 import '../../cubit/notification_state.dart';
@@ -33,7 +33,7 @@ class CompletionNotifier extends StatelessWidget {
 
   void _showNotification(BuildContext context, Attempt a) {
     final scoreText =
-        a.score == null ? 'calculating…' : '${a.score} / ${a.totalQuestions}';
+        a.score == null ? 'not available yet' : '${a.score} / ${a.totalQuestions}';
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(

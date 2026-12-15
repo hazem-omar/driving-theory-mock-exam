@@ -8,12 +8,12 @@ import '../../cubit/exam_taking_state.dart';
 import '../../../../core/repositories/auth_repository.dart';
 import '../../../attempts/cubit/attempt_cubit.dart';
 import '../../../attempts/cubit/attempt_state.dart';
+import '../../../monitoring/presentation/pages/result_page.dart';
 
 class TakeExamPage extends StatefulWidget {
   final String examId;
   final int duration;
-  final bool showFinalScore;
-  const TakeExamPage({super.key, required this.examId, required this.duration, required this.showFinalScore});
+  const TakeExamPage({super.key, required this.examId, required this.duration});
   @override
   State<TakeExamPage> createState() => _TakeExamPageState();
 }
@@ -21,6 +21,7 @@ class TakeExamPage extends StatefulWidget {
 class _TakeExamPageState extends State<TakeExamPage> {
   final bool _allowPop = false;
   bool _initialized = false;
+  bool _resultPushed = false;
 
 @override
   void initState() {
@@ -148,7 +149,24 @@ Future<void> _initializeExam() async {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
+    return BlocListener<AttemptCubit, AttemptState>(
+      listenWhen: (previous, current) =>
+          previous.status != AttemptStatus.completed &&
+          current.status == AttemptStatus.completed,
+      listener: (context, state) {
+        final attempt = state.attempt;
+        if (_resultPushed || attempt == null) return;
+        _resultPushed = true;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => ResultPage(
+              attemptId: attempt.id,
+              examId: widget.examId,
+            ),
+          ),
+        );
+      },
+      child: PopScope(
       canPop:
           _allowPop ||
           context.watch<AttemptCubit>().state.status == AttemptStatus.completed,
@@ -226,20 +244,7 @@ Future<void> _initializeExam() async {
             }
 
             if (attemptState.status == AttemptStatus.completed) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Attempt completed.'),
-                    if (widget.showFinalScore && attemptState.attempt?.score != null)
-                      Text('Score: ${attemptState.attempt!.score}'),
-                    ElevatedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Done'),
-                    ),
-                  ],
-                ),
-              );
+              return const Center(child: CircularProgressIndicator());
             }
 
             final currentQuestion = state.questions[state.currentQuestionIndex];
@@ -481,6 +486,7 @@ Future<void> _initializeExam() async {
             );
           },
         ),
+      ),
       ),
     );
   }

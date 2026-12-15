@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/models/category_model.dart';
 import '../../../../core/repositories/category_repository.dart';
@@ -117,7 +118,16 @@ class _ManageCategoriesView extends StatelessWidget {
         ),
       ],
       child: Scaffold(
-        appBar: AppBar(title: const Text('Manage Categories')),
+        appBar: AppBar(
+          title: const Text('Manage Categories'),
+          actions: [
+            IconButton(
+              tooltip: 'Live monitoring',
+              onPressed: () => context.go('/monitoring'),
+              icon: const Icon(Icons.visibility_outlined),
+            ),
+          ],
+        ),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: () => showAddCategoryDialog(context),
           icon: const Icon(Icons.add),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../cubit/result_cubit.dart';
 import '../../cubit/result_state.dart';
@@ -39,9 +39,20 @@ class ResultPage extends StatelessWidget {
                     text: 'Submitting your exam…',
                     showSpinner: true,
                   ),
-                ResultError(:final message) => StateMessage(
-                    icon: Icons.error_outline,
-                    text: 'Could not load your result.\n$message',
+                ResultError(:final message) => Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        StateMessage(
+                          icon: Icons.error_outline,
+                          text: 'Could not load your result.\n$message',
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () => context.read<ResultCubit>().load(),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
                   ),
                 ResultReady(:final attempt, :final showScore) =>
                   _ResultBody(attempt: attempt, showScore: showScore),
@@ -66,7 +77,7 @@ class _ResultBody extends StatelessWidget {
     IconData icon = Icons.check_circle;
     Color color = Colors.green;
     String headline = 'Exam submitted';
-    if (attempt.status == Fields.timeout) {
+    if (attempt.status == Fields.timedOut) {
       icon = Icons.timer_off;
       color = Colors.orange;
       headline = 'Time is up. Your answers were submitted.';
@@ -76,7 +87,6 @@ class _ResultBody extends StatelessWidget {
       headline = 'You left the exam';
     }
 
-    final score = attempt.score ?? 0;
     final total = attempt.totalQuestions;
 
     return Center(
@@ -93,17 +103,28 @@ class _ResultBody extends StatelessWidget {
             Text(attempt.examTitle, textAlign: TextAlign.center),
             const SizedBox(height: 24),
             if (showScore) ...[
-              Text('$score / $total',
-                  style: textTheme.displayMedium
-                      ?.copyWith(fontWeight: FontWeight.bold)),
-              if (total > 0) Text('${(score * 100 / total).round()}%'),
-              const SizedBox(height: 8),
-              Text('Time taken: ${formatDuration(attempt.secondsTaken)}'),
+              if (attempt.score != null) ...[
+                Text('${attempt.score} / $total',
+                    style: textTheme.displayMedium
+                        ?.copyWith(fontWeight: FontWeight.bold)),
+                if (total > 0)
+                  Text('${(attempt.score! * 100 / total).round()}%'),
+              ] else
+                const Text('The score is still being recorded.'),
             ] else
               const Text(
                 'Your examiner has chosen not to show scores for this exam.',
                 textAlign: TextAlign.center,
               ),
+            const SizedBox(height: 8),
+            Text('Time taken: ${formatDuration(attempt.secondsTaken)}'),
+            if (showScore && attempt.score == null) ...[
+              const SizedBox(height: 12),
+              FilledButton.tonal(
+                onPressed: () => context.read<ResultCubit>().load(),
+                child: const Text('Retry loading score'),
+              ),
+            ],
             const SizedBox(height: 32),
             FilledButton(
               // Go back to the first screen (the exams list).

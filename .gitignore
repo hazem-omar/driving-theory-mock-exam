@@ -66,3 +66,5 @@ examiner.env.json
 # Private Firebase Admin credentials
 admin-tools/serviceAccountKey.json
 admin-tools/node_modules/
+notification-worker/node_modules/
+notification-worker/.wrangler/

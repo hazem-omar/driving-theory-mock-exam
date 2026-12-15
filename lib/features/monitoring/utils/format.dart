@@ -10,11 +10,11 @@ String formatDuration(int totalSeconds) {
 /// Turns a status value into readable text for the examiner.
 String statusLabel(String status) {
   switch (status) {
-    case Fields.finished:
+    case Fields.submitted:
       return 'finished the exam';
     case Fields.quit:
       return 'left the exam';
-    case Fields.timeout:
+    case Fields.timedOut:
       return 'ran out of time';
     default:
       return 'is taking the exam';

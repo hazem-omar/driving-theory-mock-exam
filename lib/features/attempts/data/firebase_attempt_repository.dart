@@ -164,6 +164,7 @@ class FirebaseAttemptRepository implements AttemptRepository {
           'status': finalStatus,
           'endedAt': endedAt.toIso8601String(),
           'elapsedSeconds': endedAt.difference(startedAt).inSeconds,
+          'notificationStatus': 'pending',
         });
         final activeCount =
             (examSnapshot.data()!['activeAttemptsCount'] as num?)?.toInt() ??
