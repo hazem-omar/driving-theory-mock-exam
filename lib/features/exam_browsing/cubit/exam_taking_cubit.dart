@@ -55,6 +55,35 @@ class ExamTakingCubit extends Cubit<ExamTakingState> {
     }
   }
 
+  /// Restores saved answers and the last question opened in this attempt.
+  void restoreAttemptProgress({
+    required Map<String, bool> answers,
+    String? currentQuestionId,
+  }) {
+    if (state.status != ExamTakingStatus.success) return;
+
+    final questionIds = state.questions.map((question) => question.id).toSet();
+    final restoredAnswers = <String, bool>{
+      for (final entry in answers.entries)
+        if (questionIds.contains(entry.key)) entry.key: entry.value,
+    };
+
+    var restoredIndex = 0;
+    if (currentQuestionId != null) {
+      final index = state.questions.indexWhere(
+        (question) => question.id == currentQuestionId,
+      );
+      if (index >= 0) restoredIndex = index;
+    }
+
+    emit(
+      state.copyWith(
+        answers: restoredAnswers,
+        currentQuestionIndex: restoredIndex,
+      ),
+    );
+  }
+
   // Select True or False for the current question.
   void selectAnswer(bool answer) {
     if (state.status != ExamTakingStatus.success ||

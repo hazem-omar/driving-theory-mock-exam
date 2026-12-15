@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/models/exam_model.dart';
 import '../../../../core/repositories/category_repository.dart';
+import '../../../../core/repositories/attempt_repository.dart';
+import '../../../attempts/cubit/attempt_cubit.dart';
+import '../../../attempts/services/exam_timer_service.dart';
 import 'take_exam_page.dart';
 
 // Displays the selected exam details before starting the exam.
@@ -65,9 +68,15 @@ class ExamDetailsPage extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => TakeExamPage(
-                        examId: exam.id,
-                        duration: exam.duration,
+                      builder: (context) => BlocProvider<AttemptCubit>(
+                        create: (context) => AttemptCubit(
+                          repository: context.read<AttemptRepository>(),
+                          timerService: ExamTimerService(),
+                        ),
+                        child: TakeExamPage(
+                          examId: exam.id,
+                          duration: exam.duration,
+                        ),
                       ),
                     ),
                   );

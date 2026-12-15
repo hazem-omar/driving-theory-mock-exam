@@ -112,6 +112,9 @@ class _ExaminerAppState extends State<ExaminerApp> {
               value: _categoryRepository,
             ),
             RepositoryProvider<ExamRepository>.value(value: _examRepository),
+            RepositoryProvider<FirebaseExamRepository>.value(
+              value: _examRepository,
+            ),
             RepositoryProvider<CategoryImageService>.value(
               value: _imageService,
             ),

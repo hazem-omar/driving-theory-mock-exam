@@ -1,9 +1,11 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/repositories/auth_repository.dart';
 import '../core/repositories/category_repository.dart';
 import '../core/repositories/exam_repository.dart';
+import '../core/repositories/attempt_repository.dart';
 
 import '../features/auth/data/firebase_auth_repository.dart';
 import '../features/categories/data/firebase_category_image_service.dart';
@@ -12,8 +14,9 @@ import '../features/categories/services/category_image_service.dart';
 
 import '../features/exam_browsing/cubit/exam_browsing_cubit.dart';
 import '../features/exam_browsing/cubit/exam_taking_cubit.dart';
+import '../features/attempts/data/firebase_attempt_repository.dart';
+import '../features/exams/data/firebase_exam_repository.dart';
 
-import 'mock_exam_repository.dart';
 import 'candidate_router.dart';
 
 // Main application widget for candidates.
@@ -33,6 +36,14 @@ class _CandidateAppState extends State<CandidateApp> {
 
   late final CategoryImageService _imageService =
       FirebaseCategoryImageService();
+
+  late final ExamRepository _examRepository = FirebaseExamRepository(
+    FirebaseFirestore.instance,
+  );
+
+  late final AttemptRepository _attemptRepository = FirebaseAttemptRepository(
+    firestore: FirebaseFirestore.instance,
+  );
 
   // Listen to Firebase authentication changes.
   late final _authRefreshListenable = AuthRefreshListenable(
@@ -63,8 +74,8 @@ class _CandidateAppState extends State<CandidateApp> {
         ),
         RepositoryProvider<CategoryImageService>.value(value: _imageService),
 
-        // Temporary mock repository for exam features.
-        RepositoryProvider<ExamRepository>(create: (_) => MockExamRepository()),
+        RepositoryProvider<ExamRepository>.value(value: _examRepository),
+        RepositoryProvider<AttemptRepository>.value(value: _attemptRepository),
       ],
       child: MultiBlocProvider(
         providers: [

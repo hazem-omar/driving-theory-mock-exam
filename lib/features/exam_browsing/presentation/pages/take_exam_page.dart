@@ -1,8 +1,13 @@
+// ignore_for_file: use_build_context_synchronously
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../cubit/exam_taking_cubit.dart';
 import '../../cubit/exam_taking_state.dart';
+import '../../../../core/repositories/auth_repository.dart';
+import '../../../attempts/cubit/attempt_cubit.dart';
+import '../../../attempts/cubit/attempt_state.dart';
 
 class TakeExamPage extends StatefulWidget {
   final String examId;
@@ -14,17 +19,135 @@ class TakeExamPage extends StatefulWidget {
 
 class _TakeExamPageState extends State<TakeExamPage> {
   bool _allowPop = false;
-  @override
+  bool _initialized = false;
+
+@override
   void initState() {
     super.initState();
 
-    context.read<ExamTakingCubit>().loadQuestions(widget.examId);
+    debugPrint('🔥 TAKE EXAM PAGE INIT');
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      debugPrint('🔥 POST FRAME CALLBACK');
+      _initializeExam();
+    });
+  }
+
+Future<void> _initializeExam() async {
+    if (_initialized) return;
+    _initialized = true;
+
+    final takingCubit = context.read<ExamTakingCubit>();
+    final attemptCubit = context.read<AttemptCubit>();
+
+    debugPrint('STEP 1: Loading questions');
+
+    await takingCubit.loadQuestions(widget.examId);
+    if (!mounted) return;
+
+    debugPrint('Questions status: ${takingCubit.state.status}');
+    debugPrint('Questions error: ${takingCubit.state.errorMessage}');
+
+    final questionsState = takingCubit.state;
+
+    if (questionsState.status != ExamTakingStatus.success ||
+        questionsState.questions.isEmpty) {
+      return;
+    }
+
+    final candidate = context.read<AuthRepository>().currentUser;
+    if (candidate == null) {
+      debugPrint('Candidate is null');
+      return;
+    }
+
+    debugPrint('STEP 2: Starting attempt');
+    debugPrint('Candidate UID: ${candidate.id}');
+    debugPrint('Exam ID: ${widget.examId}');
+
+    await attemptCubit.startAttempt(
+      examId: widget.examId,
+      candidateId: candidate.id,
+      durationMinutes: widget.duration,
+    );
+
+    if (!mounted) return;
+
+    debugPrint('Attempt status: ${attemptCubit.state.status}');
+    debugPrint('Attempt error: ${attemptCubit.state.errorMessage}');
+  }
+  void _goToQuestion(int index) {
+    final takingCubit = context.read<ExamTakingCubit>();
+    if (index < 0 || index >= takingCubit.state.questions.length) return;
+    takingCubit.goToQuestion(index);
+    context.read<AttemptCubit>().updateCurrentQuestion(
+      takingCubit.state.questions[index].id,
+    );
+  }
+
+  Future<void> _quitAndLeave() async {
+    final attemptCubit = context.read<AttemptCubit>();
+    await attemptCubit.quitAttempt();
+    if (!mounted) return;
+    if (attemptCubit.state.status == AttemptStatus.completed) {
+      setState(() => _allowPop = true);
+      Navigator.of(context).pop();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            attemptCubit.state.errorMessage ?? 'Could not quit the exam.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmSubmit() async {
+    final shouldSubmit = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Submit Exam?'),
+        content: const Text('Are you sure you want to submit your exam?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldSubmit != true || !mounted) return;
+
+    final attemptCubit = context.read<AttemptCubit>();
+    await attemptCubit.submitAttempt();
+    if (!mounted) return;
+
+    if (attemptCubit.state.status == AttemptStatus.completed) {
+      setState(() => _allowPop = true);
+      Navigator.of(context).pop();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            attemptCubit.state.errorMessage ?? 'Could not submit the exam.',
+          ),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _allowPop,
+      canPop:
+          _allowPop ||
+          context.watch<AttemptCubit>().state.status == AttemptStatus.completed,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
 
@@ -56,22 +179,17 @@ class _TakeExamPageState extends State<TakeExamPage> {
         );
 
         if (shouldLeave == true && mounted) {
-          setState(() {
-            _allowPop = true;
-          });
-
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              Navigator.of(context).pop();
-            }
-          });
+          await _quitAndLeave();
         }
       },
       child: Scaffold(
         appBar: AppBar(title: const Text('Driving Theory Exam')),
         body: BlocBuilder<ExamTakingCubit, ExamTakingState>(
           builder: (context, state) {
-            if (state.status == ExamTakingStatus.loading) {
+            final attemptState = context.watch<AttemptCubit>().state;
+
+            if (state.status == ExamTakingStatus.loading ||
+                state.status == ExamTakingStatus.initial) {
               return const Center(child: CircularProgressIndicator());
             }
 
@@ -81,13 +199,43 @@ class _TakeExamPageState extends State<TakeExamPage> {
               );
             }
 
-            if (state.status == ExamTakingStatus.success &&
-                state.questions.isEmpty) {
+            if (state.questions.isEmpty) {
               return const Center(child: Text('No questions available'));
             }
 
-            if (state.questions.isEmpty) {
+            if (attemptState.status == AttemptStatus.loading ||
+                attemptState.status == AttemptStatus.initial) {
               return const Center(child: CircularProgressIndicator());
+            }
+
+            if (attemptState.status == AttemptStatus.failure) {
+              return Center(
+                child: Text(
+                  attemptState.errorMessage ?? 'Could not start this attempt.',
+                  textAlign: TextAlign.center,
+                ),
+              );
+            }
+
+            if (attemptState.status == AttemptStatus.submitting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+
+            if (attemptState.status == AttemptStatus.completed) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Attempt completed.'),
+                    if (attemptState.attempt?.score != null)
+                      Text('Score: ${attemptState.attempt!.score}'),
+                    ElevatedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Done'),
+                    ),
+                  ],
+                ),
+              );
             }
 
             final currentQuestion = state.questions[state.currentQuestionIndex];
@@ -111,7 +259,7 @@ class _TakeExamPageState extends State<TakeExamPage> {
                         const Icon(Icons.timer, color: Colors.green),
                         const SizedBox(width: 8),
                         Text(
-                          'Time Remaining: ${widget.duration}:00',
+                          'Time Remaining: ${attemptState.remainingSeconds ~/ 60}:${(attemptState.remainingSeconds % 60).toString().padLeft(2, '0')}',
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -151,9 +299,7 @@ class _TakeExamPageState extends State<TakeExamPage> {
                         );
 
                         return GestureDetector(
-                          onTap: () {
-                            context.read<ExamTakingCubit>().goToQuestion(index);
-                          },
+                          onTap: () => _goToQuestion(index),
                           child: CircleAvatar(
                             radius: 22,
                             backgroundColor: isCurrentQuestion
@@ -254,6 +400,10 @@ class _TakeExamPageState extends State<TakeExamPage> {
                       ),
                       onPressed: () {
                         context.read<ExamTakingCubit>().selectAnswer(true);
+                        context.read<AttemptCubit>().saveAnswer(
+                          questionId: currentQuestion.id,
+                          answer: true,
+                        );
                       },
                       child: const Text('TRUE'),
                     ),
@@ -271,6 +421,10 @@ class _TakeExamPageState extends State<TakeExamPage> {
                       ),
                       onPressed: () {
                         context.read<ExamTakingCubit>().selectAnswer(false);
+                        context.read<AttemptCubit>().saveAnswer(
+                          questionId: currentQuestion.id,
+                          answer: false,
+                        );
                       },
                       child: const Text('FALSE'),
                     ),
@@ -281,11 +435,9 @@ class _TakeExamPageState extends State<TakeExamPage> {
                         Expanded(
                           child: OutlinedButton(
                             onPressed: state.currentQuestionIndex > 0
-                                ? () {
-                                    context
-                                        .read<ExamTakingCubit>()
-                                        .previousQuestion();
-                                  }
+                                ? () => _goToQuestion(
+                                    state.currentQuestionIndex - 1,
+                                  )
                                 : null,
                             child: const Text('Previous'),
                           ),
@@ -298,11 +450,9 @@ class _TakeExamPageState extends State<TakeExamPage> {
                             onPressed:
                                 state.currentQuestionIndex <
                                     state.questions.length - 1
-                                ? () {
-                                    context
-                                        .read<ExamTakingCubit>()
-                                        .nextQuestion();
-                                  }
+                                ? () => _goToQuestion(
+                                    state.currentQuestionIndex + 1,
+                                  )
                                 : null,
                             child: const Text('Next'),
                           ),
@@ -318,37 +468,7 @@ class _TakeExamPageState extends State<TakeExamPage> {
                         foregroundColor: Colors.white,
                         minimumSize: const Size(double.infinity, 50),
                       ),
-                      onPressed: () async {
-                        final shouldSubmit = await showDialog<bool>(
-                          context: context,
-                          builder: (dialogContext) {
-                            return AlertDialog(
-                              title: const Text('Submit Exam?'),
-                              content: const Text(
-                                'Are you sure you want to submit your exam?',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () {
-                                    Navigator.pop(dialogContext, false);
-                                  },
-                                  child: const Text('Cancel'),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () {
-                                    Navigator.pop(dialogContext, true);
-                                  },
-                                  child: const Text('Submit'),
-                                ),
-                              ],
-                            );
-                          },
-                        );
-
-                        if (shouldSubmit == true && mounted) {
-                          // Attempt submission will be connected later.
-                        }
-                      },
+                      onPressed: _confirmSubmit,
                       child: const Text('SUBMIT EXAM'),
                     ),
                   ],
