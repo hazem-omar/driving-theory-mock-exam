@@ -52,7 +52,7 @@ export default {
   },
 };
 
-async function processPending(env: Env): Promise<void> {
+export async function processPending(env: Env): Promise<void> {
   const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON) as ServiceAccount;
   const accessToken = await googleAccessToken(account);
   const documents = await pendingAttempts(env.FIREBASE_PROJECT_ID, accessToken);
@@ -106,7 +106,13 @@ async function processPending(env: Env): Promise<void> {
       attempt.examId,
     );
     const candidateLabel = attempt.candidateName || attempt.candidateId;
-    const body = `${candidateLabel} ${attempt.status} the exam “${examTitle}”.`;
+    const attemptId = document.name.split('/').at(-1) ?? '';
+    const score = await loadFinalScore(env.FIREBASE_PROJECT_ID, accessToken, attemptId);
+    if (score === null) {
+      await releaseClaim(env.FIREBASE_PROJECT_ID, accessToken, attemptPath, claimed);
+      break;
+    }
+    const body = `Candidate: ${candidateLabel} | Final Score: ${score} | Time Taken: ${formatElapsedSeconds(attempt.elapsedSeconds)}`;
 
     for (const tokenDocument of tokenPage.documents) {
       const token = stringField(tokenDocument, 'token');
@@ -116,12 +122,14 @@ async function processPending(env: Env): Promise<void> {
         accessToken,
         token,
         {
-          title: 'Exam completed',
+          title: 'Exam Completed',
           body,
-          attemptId: document.name.split('/').at(-1) ?? '',
+          attemptId,
           candidateId: attempt.candidateId,
           examId: attempt.examId,
           status: attempt.status,
+          finalScore: String(score),
+          elapsedSeconds: attempt.elapsedSeconds === null ? '' : String(attempt.elapsedSeconds),
         },
       );
       if (response.ok) continue;
@@ -169,6 +177,7 @@ function attemptFields(document: FirestoreDocument): {
   candidateId: string;
   status: string;
   candidateName: string;
+  elapsedSeconds: number | null;
   notificationClaimedAt?: string;
   notificationPageToken?: string;
 } | null {
@@ -181,9 +190,47 @@ function attemptFields(document: FirestoreDocument): {
     candidateId,
     status,
     candidateName: stringField(document, 'candidateName') || '',
+    elapsedSeconds: integerField(document, 'elapsedSeconds'),
     notificationClaimedAt: timestampField(document, 'notificationClaimedAt'),
     notificationPageToken: stringField(document, 'notificationPageToken') || undefined,
   };
+}
+
+export async function loadFinalScore(projectId: string, accessToken: string, attemptId: string): Promise<number | null> {
+  const response = await fetch(`${API_ROOT}/${projectId}/databases/(default)/documents/examResults/${attemptId}`, { headers: bearerHeaders(accessToken) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Firestore result query ${response.status}`);
+  const result = await response.json() as FirestoreDocument;
+  const score = integerField(result, 'score');
+  if (score === null) throw new Error('Firestore result score missing');
+  return score;
+}
+
+export async function releaseClaim(projectId: string, accessToken: string, documentName: string, claimedUpdateTime: string): Promise<void> {
+  const path = documentName.split('/documents/')[1];
+  const url = new URL(`${API_ROOT}/${projectId}/databases/(default)/documents/${path}`);
+  url.searchParams.append('updateMask.fieldPaths', 'notificationClaimedAt');
+  url.searchParams.set('currentDocument.updateTime', claimedUpdateTime);
+  const response = await fetch(url, {
+    method: 'PATCH',
+    headers: bearerHeaders(accessToken),
+    body: JSON.stringify({ fields: { notificationClaimedAt: { nullValue: null } } }),
+  });
+  if (!response.ok) throw new Error(`Firestore claim release ${response.status}`);
+}
+
+function integerField(document: FirestoreDocument, name: string): number | null {
+  const value = document.fields[name]?.integerValue;
+  if (value === undefined) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+function formatElapsedSeconds(value: number | null): string {
+  if (value === null || value < 0) return 'Unavailable';
+  const minutes = Math.floor(value / 60);
+  const seconds = value % 60;
+  return minutes > 0 ? `${minutes} min ${seconds} sec` : `${seconds} sec`;
 }
 
 async function pendingAttempts(
@@ -285,6 +332,8 @@ async function sendToFcm(
           examId: data.examId,
           candidateId: data.candidateId,
           status: data.status,
+          finalScore: data.finalScore,
+          elapsedSeconds: data.elapsedSeconds,
         },
         android: {
           priority: 'high',
